@@ -1,6 +1,8 @@
 const fs = require('fs');
 const path = require('path');
-const { marked } = require('marked');
+const { Marked } = require('marked');
+const { markedHighlight } = require('marked-highlight');
+const hljs = require('highlight.js');
 const puppeteer = require('puppeteer');
 const axios = require('axios');
 const mime = require('mime-types');
@@ -19,8 +21,23 @@ class MarkdownToHtmlConverter {
   }
 
   setupMarked() {
+    // Create a new Marked instance with syntax highlighting
+    this.marked = new Marked(
+      markedHighlight({
+        langPrefix: 'hljs language-',
+        highlight(code, lang) {
+          // Skip highlighting for mermaid diagrams
+          if (lang === 'mermaid') {
+            return code;
+          }
+          const language = hljs.getLanguage(lang) ? lang : 'plaintext';
+          return hljs.highlight(code, { language }).value;
+        }
+      })
+    );
+
     // Configure marked options
-    marked.setOptions({
+    this.marked.setOptions({
       breaks: true,
       gfm: true,
       headerIds: true,
@@ -29,28 +46,25 @@ class MarkdownToHtmlConverter {
       smartLists: true,
       smartypants: true
     });
-
-    // Custom renderer for code blocks to handle mermaid diagrams
-    const renderer = new marked.Renderer();
-    
-    renderer.code = (code, language) => {
-      if (language === 'mermaid' || code.lang === 'mermaid') {
-        // Generate unique ID for mermaid diagram
-        const id = 'mermaid-' + Math.random().toString(36).substr(2, 9);
-        return `<div class="mermaid" id="${id}">${code.text}</div>`;
-      }
-      return `<pre><code class="language-${language || code.lang || ''}">${code.text}</code></pre>`;
-    };
-
-
-    marked.use({ renderer });
   }
 
+  processMermaidCodeBlocks(html) {
+    // Find code blocks with mermaid language and convert them to mermaid divs
+    const mermaidCodeRegex = /<pre><code class="hljs language-mermaid">([\s\S]*?)<\/code><\/pre>/g;
+    
+    return html.replace(mermaidCodeRegex, (match, code) => {
+      const id = 'mermaid-' + Math.random().toString(36).substr(2, 9);
+      return `<div class="mermaid" id="${id}">${code}</div>`;
+    });
+  }
 
   async convertMarkdownToHtml(markdownContent, options = {}) {
     try {
       // Convert markdown to HTML
-      let html = marked.parse(markdownContent);
+      let html = this.marked.parse(markdownContent);
+
+      // Process mermaid diagrams - convert code blocks with mermaid language to mermaid divs
+      html = this.processMermaidCodeBlocks(html);
 
       // Process mermaid diagrams based on mode
       if (this.options.staticMode) {
@@ -98,35 +112,35 @@ class MarkdownToHtmlConverter {
     while ((match = mermaidRegex.exec(html)) !== null) {
       const id = match[1];
       const code = match[2].trim();
-      diagrams.push({ id, code });
+      const originalDiv = match[0]; // Store the original div HTML
+      diagrams.push({ id, code, originalDiv });
     }
 
     // Render each mermaid diagram to SVG
     for (const diagram of diagrams) {
       try {
-        const svg = await this.renderMermaidToSvg(diagram.code, diagram.id);
+        // Decode HTML entities in the code for mermaid processing
+        const decodedCode = diagram.code
+          .replace(/&gt;/g, '>')
+          .replace(/&lt;/g, '<')
+          .replace(/&amp;/g, '&')
+          .replace(/&quot;/g, '"')
+          .replace(/&#39;/g, "'");
+        
+        const svg = await this.renderMermaidToSvg(decodedCode, diagram.id);
         
         if (this.options.embedSvg) {
           // Embed SVG directly in HTML
-          html = html.replace(
-            `<div class="mermaid" id="${diagram.id}">${diagram.code}</div>`,
-            `<div class="mermaid-diagram">${svg}</div>`
-          );
+          html = html.replace(diagram.originalDiv, `<div class="mermaid-diagram">${svg}</div>`);
         } else {
           // Save SVG to assets directory and reference it
           const svgPath = await this.saveSvgToAssets(svg, diagram.id, options);
-          html = html.replace(
-            `<div class="mermaid" id="${diagram.id}">${diagram.code}</div>`,
-            `<div class="mermaid-diagram"><img src="${svgPath}" alt="Mermaid Diagram" /></div>`
-          );
+          html = html.replace(diagram.originalDiv, `<div class="mermaid-diagram"><img src="${svgPath}" alt="Mermaid Diagram" /></div>`);
         }
       } catch (error) {
         console.warn(`Failed to render mermaid diagram ${diagram.id}:`, error.message);
         // Replace with error message
-        html = html.replace(
-          `<div class="mermaid" id="${diagram.id}">${diagram.code}</div>`,
-          `<div class="mermaid-error">Error rendering diagram: ${error.message}</div>`
-        );
+        html = html.replace(diagram.originalDiv, `<div class="mermaid-error">Error rendering diagram: ${error.message}</div>`);
       }
     }
 
@@ -417,6 +431,100 @@ class MarkdownToHtmlConverter {
         pre code {
             background: none;
             padding: 0;
+        }
+        
+        /* Highlight.js GitHub theme */
+        .hljs {
+            display: block;
+            overflow-x: auto;
+            padding: 0.5em;
+            color: #24292e;
+            background: #f6f8fa;
+        }
+        
+        .hljs-comment,
+        .hljs-quote {
+            color: #6a737d;
+            font-style: italic;
+        }
+        
+        .hljs-keyword,
+        .hljs-selector-tag,
+        .hljs-subst {
+            color: #d73a49;
+            font-weight: bold;
+        }
+        
+        .hljs-number,
+        .hljs-literal,
+        .hljs-variable,
+        .hljs-template-variable,
+        .hljs-tag .hljs-attr {
+            color: #005cc5;
+        }
+        
+        .hljs-string,
+        .hljs-doctag {
+            color: #032f62;
+        }
+        
+        .hljs-title,
+        .hljs-section,
+        .hljs-selector-id {
+            color: #6f42c1;
+            font-weight: bold;
+        }
+        
+        .hljs-subst {
+            font-weight: normal;
+        }
+        
+        .hljs-type,
+        .hljs-class .hljs-title {
+            color: #d73a49;
+            font-weight: bold;
+        }
+        
+        .hljs-tag,
+        .hljs-name,
+        .hljs-attribute {
+            color: #22863a;
+            font-weight: normal;
+        }
+        
+        .hljs-regexp,
+        .hljs-link {
+            color: #032f62;
+        }
+        
+        .hljs-symbol,
+        .hljs-bullet {
+            color: #e36209;
+        }
+        
+        .hljs-built_in,
+        .hljs-builtin-name {
+            color: #005cc5;
+        }
+        
+        .hljs-meta {
+            color: #6a737d;
+        }
+        
+        .hljs-deletion {
+            background: #ffeef0;
+        }
+        
+        .hljs-addition {
+            background: #f0fff4;
+        }
+        
+        .hljs-emphasis {
+            font-style: italic;
+        }
+        
+        .hljs-strong {
+            font-weight: bold;
         }
         
         blockquote {
