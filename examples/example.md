@@ -44,7 +44,7 @@ greet('World');
 ## Tables
 
 | Feature | Status | Description |
-|---------|--------|-------------|
+|:---------|:--:|-------------:|
 | Markdown | ✅ | Full GFM support |
 | Mermaid | ✅ | Diagram rendering |
 | CSS | ✅ | Beautiful styling |
@@ -124,6 +124,9 @@ gantt
 Here's a link to [GitHub](https://github.com) and an example of how images would be rendered:
 
 ![Example Image](https://via.placeholder.com/400x200/3498db/ffffff?text=Example+Image)
+
+Another image:
+![Another Image](https://upload.wikimedia.org/wikipedia/commons/e/ed/Evolution_36_mail.png)
 
 ## Horizontal Rule
 

@@ -2,12 +2,16 @@ const fs = require('fs');
 const path = require('path');
 const { marked } = require('marked');
 const puppeteer = require('puppeteer');
+const axios = require('axios');
+const mime = require('mime-types');
 
 class MarkdownToHtmlConverter {
   constructor(options = {}) {
     this.options = {
       staticMode: options.staticMode !== false, // Default to true
       embedSvg: options.embedSvg !== false, // Default to true
+      embedImages: options.embedImages !== false, // Default to true - embed images as data URLs
+      embedAssets: options.embedAssets || false, // New option to embed all assets as data URLs
       assetsDir: options.assetsDir || 'assets',
       ...options
     };
@@ -37,6 +41,7 @@ class MarkdownToHtmlConverter {
       }
       return `<pre><code class="language-${language || code.lang || ''}">${code.text}</code></pre>`;
     };
+
 
     marked.use({ renderer });
   }
@@ -125,6 +130,11 @@ class MarkdownToHtmlConverter {
       }
     }
 
+    // Process external images and documents
+    if (this.options.embedImages || this.options.embedAssets || (!this.options.embedSvg && this.options.assetsDir)) {
+      html = await this.downloadExternalAssets(html, options);
+    }
+
     return html;
   }
 
@@ -188,6 +198,133 @@ class MarkdownToHtmlConverter {
     return path.join(this.options.assetsDir, filename).replace(/\\/g, '/');
   }
 
+  async downloadExternalAssets(html, options = {}) {
+    // Find all external images and links
+    const imageRegex = /<img[^>]+src="([^"]+)"[^>]*>/g;
+    const linkRegex = /<a[^>]+href="([^"]+)"[^>]*>/g;
+    
+    const externalUrls = new Set();
+    let match;
+
+    // Collect external image URLs
+    while ((match = imageRegex.exec(html)) !== null) {
+      const url = match[1];
+      if (this.isExternalUrl(url)) {
+        externalUrls.add(url);
+      }
+    }
+
+    // Collect external link URLs
+    while ((match = linkRegex.exec(html)) !== null) {
+      const url = match[1];
+      if (this.isExternalUrl(url) && this.isDownloadableFile(url)) {
+        externalUrls.add(url);
+      }
+    }
+
+    // Process each external asset
+    for (const url of externalUrls) {
+      try {
+        if (this.options.embedImages || this.options.embedAssets) {
+          // Embed as data URL
+          const dataUrl = await this.convertToDataUrl(url);
+          html = html.replace(new RegExp(url.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'), dataUrl);
+        } else {
+          // Download and reference locally
+          const localPath = await this.downloadAsset(url, options);
+          html = html.replace(new RegExp(url.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'), localPath);
+        }
+      } catch (error) {
+        console.warn(`Failed to process ${url}:`, error.message);
+      }
+    }
+
+    return html;
+  }
+
+  isExternalUrl(url) {
+    try {
+      const parsed = new URL(url);
+      return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+    } catch {
+      return false;
+    }
+  }
+
+  isDownloadableFile(url) {
+    try {
+      const parsed = new URL(url);
+      const pathname = parsed.pathname.toLowerCase();
+      const downloadableExtensions = ['.pdf', '.doc', '.docx', '.txt', '.md', '.zip', '.tar', '.gz'];
+      return downloadableExtensions.some(ext => pathname.endsWith(ext));
+    } catch {
+      return false;
+    }
+  }
+
+  async convertToDataUrl(url) {
+    try {
+      const response = await axios.get(url, {
+        responseType: 'arraybuffer',
+        timeout: 30000,
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (compatible; MarkdownToHtmlConverter/1.0)'
+        }
+      });
+
+      // Get content type
+      const contentType = response.headers['content-type'] || 'application/octet-stream';
+      
+      // Convert to base64
+      const base64 = Buffer.from(response.data).toString('base64');
+      
+      // Return data URL
+      return `data:${contentType};base64,${base64}`;
+    } catch (error) {
+      throw new Error(`Failed to convert ${url} to data URL: ${error.message}`);
+    }
+  }
+
+  async downloadAsset(url, options = {}) {
+    const assetsPath = path.resolve(options.outputDir || '.', this.options.assetsDir);
+    if (!fs.existsSync(assetsPath)) {
+      fs.mkdirSync(assetsPath, { recursive: true });
+    }
+
+    try {
+      const response = await axios.get(url, {
+        responseType: 'arraybuffer',
+        timeout: 30000,
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (compatible; MarkdownToHtmlConverter/1.0)'
+        }
+      });
+
+      // Determine file extension from content type or URL
+      let extension = path.extname(new URL(url).pathname);
+      if (!extension) {
+        const contentType = response.headers['content-type'];
+        extension = mime.extension(contentType) || '.bin';
+        if (extension && !extension.startsWith('.')) {
+          extension = '.' + extension;
+        }
+      }
+
+      // Generate filename
+      const urlHash = Buffer.from(url).toString('base64').replace(/[^a-zA-Z0-9]/g, '').substring(0, 8);
+      const filename = `asset-${urlHash}${extension}`;
+      const filePath = path.join(assetsPath, filename);
+
+      // Save file
+      fs.writeFileSync(filePath, response.data);
+
+      // Return relative path for HTML
+      return path.join(this.options.assetsDir, filename).replace(/\\/g, '/');
+    } catch (error) {
+      throw new Error(`Failed to download ${url}: ${error.message}`);
+    }
+  }
+
   wrapInHtmlDocument(content, options = {}) {
     const title = options.title || 'Converted Markdown';
     const css = options.css || this.getDefaultCSS();
@@ -225,7 +362,12 @@ class MarkdownToHtmlConverter {
   }
 
   getDefaultCSS() {
-    return `
+    try {
+      const cssPath = path.join(__dirname, 'default_styles.css');
+      return fs.readFileSync(cssPath, 'utf8');
+    } catch (error) {
+      console.warn('Could not read default_styles.css, using fallback CSS');
+      return `
         body {
             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
             line-height: 1.6;
@@ -300,6 +442,7 @@ class MarkdownToHtmlConverter {
         th {
             background-color: #f8f9fa;
             font-weight: bold;
+            text-align: center;
         }
         
         tr:nth-child(even) {
@@ -329,6 +472,18 @@ class MarkdownToHtmlConverter {
             margin: 2rem 0;
         }
         
+        .mermaid-diagram {
+            text-align: center;
+            margin: 2rem 0;
+        }
+        
+        .mermaid-diagram img {
+            max-width: 100%;
+            height: auto;
+            border-radius: 5px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        
         .mermaid-error {
             background-color: #f8d7da;
             color: #721c24;
@@ -351,7 +506,8 @@ class MarkdownToHtmlConverter {
             background: linear-gradient(to right, transparent, #3498db, transparent);
             margin: 2rem 0;
         }
-    `;
+      `;
+    }
   }
 
   async convertFile(inputPath, outputPath, options = {}) {

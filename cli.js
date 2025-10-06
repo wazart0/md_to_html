@@ -18,6 +18,8 @@ Options:
   --dynamic          Generate HTML with client-side mermaid rendering (default is static)
   --assets <dir>     Save SVG files to assets directory instead of embedding
   --embed-svg         Embed SVG directly in HTML (default in static mode)
+  --no-embed-images   Download images instead of embedding as data URLs (default is to embed)
+  --embed-all         Embed all assets (images, documents) as data URLs
 
 Examples:
   node cli.js input.md
@@ -26,6 +28,8 @@ Examples:
   node cli.js input.md output.html --css custom.css
   node cli.js input.md output.html --dynamic
   node cli.js input.md output.html --assets diagrams
+  node cli.js input.md output.html --no-embed-images
+  node cli.js input.md output.html --embed-all
     `);
     process.exit(1);
   }
@@ -60,11 +64,21 @@ Examples:
       case '--assets':
         converterOptions.staticMode = true;
         converterOptions.embedSvg = false;
-        converterOptions.assetsDir = args[++i];
+        converterOptions.assetsDir = args[++i] || 'assets';
         break;
       case '--embed-svg':
         converterOptions.staticMode = true;
         converterOptions.embedSvg = true;
+        break;
+      case '--no-embed-images':
+        converterOptions.embedImages = false;
+        // Ensure we have an assets directory for downloaded images
+        if (!converterOptions.assetsDir) {
+          converterOptions.assetsDir = 'assets';
+        }
+        break;
+      case '--embed-all':
+        converterOptions.embedAssets = true;
         break;
     }
   }
@@ -84,6 +98,12 @@ Examples:
       }
     } else {
       console.log(`🔄 Mermaid diagrams will render client-side`);
+    }
+    
+    if (converterOptions.embedImages !== false) {
+      console.log(`🖼️  Images embedded as data URLs`);
+    } else {
+      console.log(`📁 Images downloaded to: ${converterOptions.assetsDir || 'assets'}`);
     }
   } catch (error) {
     console.error(`❌ Error: ${error.message}`);

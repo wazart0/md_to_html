@@ -12,6 +12,8 @@ A powerful markdown to HTML converter using **marked.js v16.3.0** and **mermaid.
 - ✅ **API Support**: Use as a library in your Node.js projects
 - ✅ **Static HTML Generation**: Generate completely static HTML without JavaScript dependencies
 - ✅ **SVG Options**: Embed SVG directly or save to assets directory
+- ✅ **Binary File Embedding**: Embed images and documents as data URLs or download locally
+- ✅ **Asset Management**: Automatic downloading and management of external resources
 
 ## Installation
 
@@ -24,7 +26,7 @@ npm install
 ### Command Line Interface
 
 ```bash
-# Convert a markdown file to HTML (static HTML with embedded SVG by default)
+# Convert a markdown file to HTML (images embedded as data URLs by default)
 node cli.js input.md output.html
 
 # Generate HTML with client-side mermaid rendering
@@ -41,6 +43,12 @@ node cli.js input.md output.html --no-wrap
 
 # Convert with custom CSS
 node cli.js input.md output.html --css custom.css
+
+# Download images instead of embedding (old behavior)
+node cli.js input.md output.html --no-embed-images
+
+# Embed all assets as data URLs (images, documents, etc.)
+node cli.js input.md output.html --embed-all
 ```
 
 ### API Usage
@@ -48,7 +56,7 @@ node cli.js input.md output.html --css custom.css
 ```javascript
 const MarkdownToHtmlConverter = require('./index.js');
 
-// Default mode (static HTML with embedded SVG)
+// Default mode (static HTML with embedded SVG and images)
 const converter = new MarkdownToHtmlConverter();
 const html = await converter.convertMarkdownToHtml(markdownContent);
 
@@ -64,17 +72,32 @@ const assetsConverter = new MarkdownToHtmlConverter({
   assetsDir: 'diagrams'
 });
 const assetsHtml = await assetsConverter.convertMarkdownToHtml(markdownContent);
+
+// Download images instead of embedding (old behavior)
+const downloadImagesConverter = new MarkdownToHtmlConverter({
+  embedImages: false,
+  assetsDir: 'images'
+});
+const downloadImagesHtml = await downloadImagesConverter.convertMarkdownToHtml(markdownContent);
+
+// Embed all assets as data URLs
+const embedAllConverter = new MarkdownToHtmlConverter({
+  embedAssets: true
+});
+const embedAllHtml = await embedAllConverter.convertMarkdownToHtml(markdownContent);
 ```
 
 ## Static HTML Generation (Default)
 
-The converter generates static HTML by default, supporting two modes for mermaid diagrams:
+The converter generates static HTML by default with images embedded as data URLs, supporting multiple modes for mermaid diagrams and asset handling:
 
-### 1. Embedded SVG Mode (Default)
+### 1. Embedded SVG + Images Mode (Default)
 - Mermaid diagrams are rendered server-side using Puppeteer
 - SVG content is embedded directly in the HTML
+- Images are embedded as data URLs (base64)
 - No external dependencies or JavaScript required
 - Perfect for offline viewing or static site generation
+- Creates single HTML file with everything embedded
 
 ```bash
 node cli.js input.md output.html
@@ -84,10 +107,13 @@ node cli.js input.md output.html
 - Mermaid diagrams are rendered server-side using Puppeteer
 - SVG files are saved to a specified directory
 - HTML references SVG files via `<img>` tags
-- Useful for CDN hosting or when you want to reuse SVG files
+- **Downloads all external images and documents** to the assets folder
+- **Updates HTML references** to point to local files
+- Creates completely self-contained HTML with all assets
+- Useful for offline viewing, CDN hosting, or static site generation
 
 ```bash
-node cli.js input.md output.html --assets diagrams
+node cli.js input.md output.html --assets diagrams --no-embed-images
 ```
 
 ### 3. Dynamic Mode (Optional)
@@ -98,6 +124,85 @@ node cli.js input.md output.html --assets diagrams
 ```bash
 node cli.js input.md output.html --dynamic
 ```
+
+### Asset Downloading
+
+When using the `--assets` option, the converter automatically downloads:
+
+- **Images**: All external images (PNG, JPG, GIF, SVG, etc.)
+- **Documents**: PDF, DOC, DOCX, TXT, MD files
+- **Archives**: ZIP, TAR, GZ files
+- **Mermaid Diagrams**: Rendered as SVG files
+
+Downloaded files are saved with unique names based on URL hashes to avoid conflicts. The HTML is automatically updated to reference the local files instead of external URLs.
+
+## Binary File Embedding
+
+The converter supports multiple methods for handling binary files (images, documents, etc.):
+
+### 1. Data URL Embedding (Single File) - DEFAULT
+
+Embed images and documents directly in HTML as base64-encoded data URLs:
+
+```bash
+# Embed images as data URLs (DEFAULT BEHAVIOR)
+node cli.js input.md output.html
+
+# Embed all assets (images, documents, archives) as data URLs
+node cli.js input.md output.html --embed-all
+```
+
+**Benefits:**
+- ✅ Single HTML file with no external dependencies
+- ✅ Works completely offline
+- ✅ No additional files to manage
+- ❌ Larger file size (base64 encoding adds ~33% overhead)
+- ❌ Not cached by browsers
+
+**Example HTML output:**
+```html
+<img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==" alt="Embedded image">
+```
+
+### 2. Local File References (Optional)
+
+Download external assets and reference them locally:
+
+```bash
+# Download assets to local directory (old behavior)
+node cli.js input.md output.html --no-embed-images --assets downloads
+```
+
+**Benefits:**
+- ✅ Smaller HTML file size
+- ✅ Browser caching improves performance
+- ✅ Better for large files
+- ❌ Multiple files to manage
+- ❌ Requires assets folder
+
+**Example HTML output:**
+```html
+<img src="downloads/asset-aHR0cHM6.png" alt="Local image">
+```
+
+### 3. Supported File Types
+
+The converter can handle any binary file type:
+
+- **Images**: PNG, JPEG, GIF, WebP, SVG, BMP, TIFF
+- **Documents**: PDF, DOC, DOCX, TXT, MD, RTF
+- **Archives**: ZIP, TAR, GZ, RAR, 7Z
+- **Other**: Any binary file can be embedded or downloaded
+
+### 4. Choosing the Right Method
+
+| Use Case | Recommended Method | Reason |
+|----------|-------------------|---------|
+| Single-file distribution | `--embed-all` | Everything in one HTML file |
+| Web hosting with CDN | `--assets` | Better caching and performance |
+| Offline documentation | `--embed-images` | Images embedded, documents downloaded |
+| Large files | `--assets` | Avoid base64 overhead |
+| Small images only | `--embed-images` | Convenience for small files |
 
 ## Supported Markdown Features
 
