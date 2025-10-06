@@ -1,0 +1,25 @@
+{
+  "name": "md-to-html-converter",
+  "version": "1.0.0",
+  "description": "A markdown to HTML converter using marked.js and mermaid.js",
+  "main": "index.js",
+  "scripts": {
+    "start": "node cli.js",
+    "test": "node test.js"
+  },
+  "dependencies": {
+    "jsdom": "^27.0.0",
+    "marked": "^16.3.0",
+    "mermaid": "^11.12.0",
+    "puppeteer": "^24.23.0"
+  },
+  "keywords": [
+    "markdown",
+    "html",
+    "converter",
+    "mermaid",
+    "diagrams"
+  ],
+  "author": "",
+  "license": "MIT"
+}
