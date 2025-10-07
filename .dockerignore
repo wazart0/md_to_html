@@ -1,0 +1,9 @@
+node_modules/
+dist/
+*.html
+assets/
+*.log
+.DS_Store
+.git/
+*.AppImage
+squashfs-root/

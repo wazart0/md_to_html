@@ -21,6 +21,42 @@ A powerful markdown to HTML converter using **marked.js v16.3.0** and **mermaid.
 npm install
 ```
 
+## Building Standalone Executables
+
+Build self-contained executables for Linux and Windows using Docker:
+
+```bash
+./build.sh
+# or
+npm run build
+```
+
+This will create:
+- **Linux binary**: `dist/md-to-html-linux-x64` (pkg binary)
+- **Linux AppImage**: `dist/md-to-html-x86_64.AppImage` (works on any Linux distro including NixOS)
+- **Windows executable**: `dist/md-to-html-win-x64.exe`
+
+### AppImage Benefits
+- ✅ Works on **any** Linux distribution (Ubuntu, Fedora, NixOS, etc.)
+- ✅ No installation required - just download and run
+- ✅ Self-contained with all dependencies bundled
+- ✅ No root/admin privileges needed
+
+### Usage of Built Executables
+
+```bash
+# Linux AppImage (recommended for Linux)
+./dist/md-to-html-x86_64.AppImage input.md output.html
+
+# Linux binary
+./dist/md-to-html-linux-x64 input.md output.html
+
+# Windows
+dist\md-to-html-win-x64.exe input.md output.html
+```
+
+**Requirements**: Docker must be installed to build the executables. The build process runs inside a Debian container, so it works perfectly on NixOS and other distributions.
+
 ## Usage
 
 ### Command Line Interface

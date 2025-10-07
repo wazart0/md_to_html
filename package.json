@@ -5,7 +5,8 @@
   "main": "index.js",
   "scripts": {
     "start": "node cli.js",
-    "test": "node test.js"
+    "test": "node test.js",
+    "build": "./build.sh"
   },
   "dependencies": {
     "axios": "^1.12.2",
