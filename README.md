@@ -68,7 +68,7 @@ node cli.js input.md output.html
 # Generate HTML with client-side mermaid rendering
 node cli.js input.md output.html --dynamic
 
-# Generate static HTML with SVG files saved to assets directory
+# Generate static HTML with SVG files and CSS saved to assets directory
 node cli.js input.md output.html --assets diagrams
 
 # Convert with custom title
@@ -102,10 +102,11 @@ const dynamicConverter = new MarkdownToHtmlConverter({
 });
 const dynamicHtml = await dynamicConverter.convertMarkdownToHtml(markdownContent);
 
-// Static mode with SVG files saved to assets directory
+// Static mode with SVG files and CSS saved to assets directory
 const assetsConverter = new MarkdownToHtmlConverter({
   embedSvg: false,
-  assetsDir: 'diagrams'
+  externalCss: true,
+  assetsDir: 'assets'
 });
 const assetsHtml = await assetsConverter.convertMarkdownToHtml(markdownContent);
 
@@ -142,14 +143,15 @@ node cli.js input.md output.html
 ### 2. Assets Directory Mode
 - Mermaid diagrams are rendered server-side using Puppeteer
 - SVG files are saved to a specified directory
-- HTML references SVG files via `<img>` tags
-- **Downloads all external images and documents** to the assets folder
+- **CSS styles are saved to external stylesheet** (styles.css)
+- **All images and binary files are downloaded** to the assets folder
+- HTML references SVG files via `<img>` tags and CSS via `<link>` tag
 - **Updates HTML references** to point to local files
 - Creates completely self-contained HTML with all assets
 - Useful for offline viewing, CDN hosting, or static site generation
 
 ```bash
-node cli.js input.md output.html --assets diagrams --no-embed-images
+node cli.js input.md output.html --assets diagrams
 ```
 
 ### 3. Dynamic Mode (Optional)
@@ -163,12 +165,13 @@ node cli.js input.md output.html --dynamic
 
 ### Asset Downloading
 
-When using the `--assets` option, the converter automatically downloads:
+When using the `--assets` option, the converter automatically creates:
 
 - **Images**: All external images (PNG, JPG, GIF, SVG, etc.)
 - **Documents**: PDF, DOC, DOCX, TXT, MD files
 - **Archives**: ZIP, TAR, GZ files
 - **Mermaid Diagrams**: Rendered as SVG files
+- **CSS Stylesheet**: styles.css with all styling (instead of embedded in HTML)
 
 Downloaded files are saved with unique names based on URL hashes to avoid conflicts. The HTML is automatically updated to reference the local files instead of external URLs.
 

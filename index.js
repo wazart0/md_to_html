@@ -14,6 +14,7 @@ class MarkdownToHtmlConverter {
       embedSvg: options.embedSvg !== false, // Default to true
       embedImages: options.embedImages !== false, // Default to true - embed images as data URLs
       embedAssets: options.embedAssets || false, // New option to embed all assets as data URLs
+      externalCss: options.externalCss || false, // New option to save CSS to external file
       assetsDir: options.assetsDir || 'assets',
       ...options
     };
@@ -128,14 +129,20 @@ class MarkdownToHtmlConverter {
           .replace(/&#39;/g, "'");
         
         const svg = await this.renderMermaidToSvg(decodedCode, diagram.id);
-        
+
         if (this.options.embedSvg) {
           // Embed SVG directly in HTML
           html = html.replace(diagram.originalDiv, `<div class="mermaid-diagram">${svg}</div>`);
         } else {
           // Save SVG to assets directory and reference it
           const svgPath = await this.saveSvgToAssets(svg, diagram.id, options);
-          html = html.replace(diagram.originalDiv, `<div class="mermaid-diagram"><img src="${svgPath}" alt="Mermaid Diagram" /></div>`);
+
+          // Extract max-width from SVG to apply to img tag
+          const styleMatch = svg.match(/style="([^"]*)"/);
+          const maxWidthMatch = styleMatch ? styleMatch[1].match(/max-width:\s*([^;]+)/) : null;
+          const imgStyle = maxWidthMatch ? ` style="max-width: ${maxWidthMatch[1]};"` : '';
+
+          html = html.replace(diagram.originalDiv, `<div class="mermaid-diagram"><img src="${svgPath}" alt="Mermaid Diagram"${imgStyle} /></div>`);
         }
       } catch (error) {
         console.warn(`Failed to render mermaid diagram ${diagram.id}:`, error.message);
@@ -181,10 +188,21 @@ class MarkdownToHtmlConverter {
     // Wait for mermaid to render
     await page.waitForSelector('.mermaid svg', { timeout: 10000 });
     
-    // Get the SVG content
+    // Get the SVG content with preserved styling
     const svg = await page.evaluate(() => {
       const svgElement = document.querySelector('.mermaid svg');
-      return svgElement ? svgElement.outerHTML : null;
+      if (!svgElement) return null;
+
+      // Ensure max-width style is set for proper scaling
+      const width = svgElement.getAttribute('width');
+      const existingStyle = svgElement.getAttribute('style') || '';
+
+      if (width && !existingStyle.includes('max-width')) {
+        const maxWidthStyle = `max-width: ${width};`;
+        svgElement.setAttribute('style', existingStyle ? `${existingStyle} ${maxWidthStyle}` : maxWidthStyle);
+      }
+
+      return svgElement.outerHTML;
     });
     
     await browser.close();
@@ -207,6 +225,22 @@ class MarkdownToHtmlConverter {
     const filename = `${id}.svg`;
     const filePath = path.join(assetsPath, filename);
     fs.writeFileSync(filePath, svg, 'utf8');
+
+    // Return relative path for HTML
+    return path.join(this.options.assetsDir, filename).replace(/\\/g, '/');
+  }
+
+  saveCssToAssets(css, options = {}) {
+    // Ensure assets directory exists
+    const assetsPath = path.resolve(options.outputDir || '.', this.options.assetsDir);
+    if (!fs.existsSync(assetsPath)) {
+      fs.mkdirSync(assetsPath, { recursive: true });
+    }
+
+    // Save CSS file
+    const filename = 'styles.css';
+    const filePath = path.join(assetsPath, filename);
+    fs.writeFileSync(filePath, css, 'utf8');
 
     // Return relative path for HTML
     return path.join(this.options.assetsDir, filename).replace(/\\/g, '/');
@@ -342,7 +376,7 @@ class MarkdownToHtmlConverter {
   wrapInHtmlDocument(content, options = {}) {
     const title = options.title || 'Converted Markdown';
     const css = options.css || this.getDefaultCSS();
-    
+
     let scripts = '';
     if (!this.options.staticMode) {
       scripts = `
@@ -356,16 +390,28 @@ class MarkdownToHtmlConverter {
         });
     </script>`;
     }
-    
+
+    // Handle CSS based on externalCss option
+    let styleSection = '';
+    if (this.options.externalCss) {
+      // Save CSS to external file
+      const cssPath = this.saveCssToAssets(css, options);
+      styleSection = `
+    <link rel="stylesheet" href="${cssPath}">`;
+    } else {
+      // Embed CSS inline
+      styleSection = `
+    <style>
+        ${css}
+    </style>`;
+    }
+
     return `<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>${title}</title>
-    <style>
-        ${css}
-    </style>${scripts}
+    <title>${title}</title>${styleSection}${scripts}
 </head>
 <body>
     <div class="container">

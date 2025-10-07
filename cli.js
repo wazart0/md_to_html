@@ -27,7 +27,7 @@ Examples:
   node cli.js input.md output.html --title "My Document"
   node cli.js input.md output.html --css custom.css
   node cli.js input.md output.html --dynamic
-  node cli.js input.md output.html --assets diagrams
+  node cli.js input.md output.html --assets ./assets
   node cli.js input.md output.html --no-embed-images
   node cli.js input.md output.html --embed-all
     `);
@@ -64,7 +64,9 @@ Examples:
       case '--assets':
         converterOptions.staticMode = true;
         converterOptions.embedSvg = false;
+        converterOptions.embedImages = false;
         converterOptions.assetsDir = args[++i] || 'assets';
+        converterOptions.externalCss = true;
         break;
       case '--embed-svg':
         converterOptions.staticMode = true;
@@ -104,6 +106,10 @@ Examples:
       console.log(`🖼️  Images embedded as data URLs`);
     } else {
       console.log(`📁 Images downloaded to: ${converterOptions.assetsDir || 'assets'}`);
+    }
+
+    if (converterOptions.externalCss) {
+      console.log(`🎨 CSS saved to: ${converterOptions.assetsDir || 'assets'}/styles.css`);
     }
   } catch (error) {
     console.error(`❌ Error: ${error.message}`);
